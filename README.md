@@ -1,7 +1,7 @@
 # Warning
 
-Be advised that LetsEncrypt, sadly, [decided to drop support](https://letsencrypt.org/2024/12/05/ending-ocsp/) for OCSP stapling in 2025.
-So if you were planning to use this crate with LetsEncrypt - soon it won't be possible.
+Be advised that LetsEncrypt [has ended](https://letsencrypt.org/2024/12/05/ending-ocsp/) support for OCSP in 2025: its certificates no longer contain an OCSP responder URL.
+The Stapler passes such certificates through unstapled. Certificates from CAs that still run OCSP responders are stapled as before.
 
 # ocsp-stapler
 
@@ -11,21 +11,26 @@ So if you were planning to use this crate with LetsEncrypt - soon it won't be po
 
 OCSP stapler for Rustls.
 
-- OCSP `Client` that can be used separately
+- OCSP `Client` that can be used separately. It verifies the responses: signature by the issuer or its authorized delegated responder, certificate identity and validity period
 - `Stapler` wraps `Arc<dyn ResolvesServerCert>` trait object and automatically staples all certificates provided by it
 
 Please see the [docs](https://docs.rs/ocsp-stapler) for more details.
 
+## Crypto providers
+
+The crate uses a [Rustls `CryptoProvider`](https://docs.rs/rustls/latest/rustls/crypto/struct.CryptoProvider.html) to verify OCSP response signatures and for HTTPS. A process-wide default provider is used if one is installed; otherwise the one enabled by the crate features:
+- `aws-lc-rs` (default)
+- `ring`
+
 ## Example
 
 ```rust,ignore
-// Read the chain & private key and combine them into CertifiedKey
-let certs = std::fs::read("chain.pem").unwrap();
-let certs = rustls_pemfile::certs(&mut certs.as_ref()).collect::<Result<Vec<_>, _>>().unwrap();
+use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
 
-let key = std::fs::read("private.pem").unwrap();
-let key = rustls_pemfile::private_key(&mut key.as_ref()).unwrap();
-let key = rustls::crypto::ring::sign::any_supported_type(&key).unwrap();
+// Read the chain & private key and combine them into CertifiedKey
+let certs = CertificateDer::pem_file_iter("chain.pem").unwrap().collect::<Result<Vec<_>, _>>().unwrap();
+let key = PrivateKeyDer::from_pem_file("private.pem").unwrap();
+let key = rustls::crypto::aws_lc_rs::sign::any_supported_type(&key).unwrap();
 
 let ckey = rustls::sign::CertifiedKey::new(certs, key);
 
@@ -34,7 +39,7 @@ let mut inner = rustls::server::ResolvesServerCertUsingSni::new();
 inner.add("crates.io", ckey).unwrap();
 
 // Create a Stapler wrapping inner resolver
-let stapler = Arc::new(ocsp_stapler::Stapler::new(inner));
+let stapler = Arc::new(ocsp_stapler::Stapler::new(Arc::new(inner)));
 
 // Then you can build & use ServerConfig wherever applicable
 let server_config = rustls::server::ServerConfig::builder()

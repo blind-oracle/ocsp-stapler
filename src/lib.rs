@@ -4,6 +4,9 @@
 
 pub mod client;
 pub mod stapler;
+#[cfg(test)]
+mod test_util;
+mod verify;
 
 use std::fmt::Display;
 

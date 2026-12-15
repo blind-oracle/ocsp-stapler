@@ -1,0 +1,7 @@
+[advisories]
+ignore = [
+    # chrono is unmaintained. It can't be removed while rasn is used: rasn (up to at least 0.30)
+    # defines its GeneralizedTime & UtcTime types as chrono::DateTime, and those are part of
+    # the public OCSP types this crate exposes (e.g. RevokedInfo::revocation_time).
+    "RUSTSEC-2026-0543",
+]
